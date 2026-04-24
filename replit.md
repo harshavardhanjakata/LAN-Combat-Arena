@@ -23,5 +23,13 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
 - `pnpm --filter @workspace/api-server run dev` — run API server locally
+- `pnpm --filter @workspace/fps-game run dev` — run the multiplayer FPS game on port 5000
+
+## Apps
+
+- `artifacts/fps-game/` — Multiplayer FPS browser game (Three.js r128 + Socket.IO 4 + Express).
+  - Entry point: `server.js`
+  - Client: single-file `public/index.html`
+  - Listens on `PORT` (default 5000) and prints LAN IPs on startup so other players can connect over the local network.
 
 See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details.
