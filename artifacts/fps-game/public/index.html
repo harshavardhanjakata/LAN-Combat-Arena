@@ -683,7 +683,7 @@
   const vmCam = new THREE.PerspectiveCamera(50, 1, 0.05, 5);
   vmCam.position.set(0,0,1);
   vmScene.add(new THREE.AmbientLight(0xffffff, 0.9));
-  vmScene.add(new THREE.DirectionalLight(0xffffff, 0.6).position.set(1,2,1));
+  const vmDir = new THREE.DirectionalLight(0xffffff, 0.6); vmDir.position.set(1,2,1); vmScene.add(vmDir);
   const vmGroup = new THREE.Group();
   // hands
   const skin = new THREE.MeshLambertMaterial({ color: 0xf0c8a0 });
