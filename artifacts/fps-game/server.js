@@ -453,13 +453,21 @@ setInterval(() => {
   io.emit('snapshot', snapshot);
 }, TICK_MS);
 
-// ---------- Print LAN URL ----------
+// ---------- Print URLs ----------
+function isPrivateLanIPv4(ip) {
+  // Real home/office LAN ranges — exclude Docker/cloud-internal 172.16-31.x.x
+  if (ip.startsWith('192.168.')) return true;
+  if (ip.startsWith('10.')) return true;
+  return false;
+}
 function getLanIPs() {
   const nets = os.networkInterfaces();
   const ips = [];
   for (const name of Object.keys(nets)) {
     for (const net of nets[name] || []) {
-      if (net.family === 'IPv4' && !net.internal) ips.push(net.address);
+      if (net.family === 'IPv4' && !net.internal && isPrivateLanIPv4(net.address)) {
+        ips.push(net.address);
+      }
     }
   }
   return ips;
@@ -467,12 +475,39 @@ function getLanIPs() {
 
 server.listen(PORT, '0.0.0.0', () => {
   const ips = getLanIPs();
+  const replitDomain = process.env.REPLIT_DEV_DOMAIN;
+  const replitProd = (process.env.REPLIT_DOMAINS || '').split(',').map(s => s.trim()).filter(Boolean);
+
   console.log('==========================================');
   console.log(`  FPS Game server running on port ${PORT}`);
-  console.log('  Open in browser:');
+  console.log('');
+  console.log('  On this machine:');
   console.log(`    http://localhost:${PORT}`);
-  for (const ip of ips) {
-    console.log(`    http://${ip}:${PORT}   <-- share with LAN players`);
+
+  if (ips.length) {
+    console.log('');
+    console.log('  Share with players on your LAN:');
+    for (const ip of ips) {
+      console.log(`    http://${ip}:${PORT}`);
+    }
+  }
+
+  if (replitDomain) {
+    console.log('');
+    console.log('  Running on Replit. Share this public URL with friends');
+    console.log('  (works over the internet, not just LAN):');
+    console.log(`    https://${replitDomain}`);
+  }
+
+  for (const d of replitProd) {
+    console.log(`    https://${d}   (deployed)`);
+  }
+
+  if (!ips.length && !replitDomain && !replitProd.length) {
+    console.log('');
+    console.log('  No LAN address detected. To play with others on your');
+    console.log('  network, run this on a machine connected to the same');
+    console.log('  Wi-Fi/router and find its 192.168.x.x or 10.x.x.x IP.');
   }
   console.log('==========================================');
 });
