@@ -283,6 +283,16 @@
   (function(){
     'use strict';
 
+    // ---------- Hoisted state (referenced by handlers) ----------
+    let started = false;
+    let chatOpen = false;
+    let scoreboardOpen = false;
+    let mouseDown = false;
+    let selfId = null;
+    let WEAPONS_INFO = null;
+    const MAX_HEALTH = 100;
+    const MAX_ARMOR = 100;
+
     // ---------- Three.js setup ----------
     const canvas = document.getElementById('game');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
