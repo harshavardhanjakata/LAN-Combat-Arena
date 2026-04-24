@@ -1,0 +1,167 @@
+You are improving an existing Three.js + Socket.io FPS game. 
+Here are ALL the fixes and upgrades needed. Apply every single one:
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🗺️ MAP OVERHAUL — Make a large, complex CS:GO style map
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+- Map size: 300x300 units (3x bigger than current)
+- HOUSES: Add 6 houses with:
+    * Actual walls (4 sides), doorways to walk through (no doors)
+    * Flat rooftop player CANNOT walk on (invisible ceiling collider)
+    * Window holes in walls (just open gaps, no glass)
+    * Different sizes: small shacks, medium houses
+- TREES: Add 20+ trees using:
+    * Brown cylinder trunk (radiusTop=0.3, radiusBottom=0.5, height=4)
+    * Green sphere on top (radius 2.5, color #2d5a1b)
+    * Trees are solid obstacles, players cannot walk through them
+- COVER OBJECTS: 
+    * Concrete barriers (low walls, L-shaped covers)
+    * Wooden crates stacked 1-2 high
+    * Ruined walls (partial walls)
+    * Cars (simple box shapes, gray/red colors)
+- GROUND: Use a detailed ground with:
+    * Base color #8a9e7a (grass green-gray)
+    * Add a dirt path texture using a second plane with opacity
+    * Road markings using thin flat boxes
+- BOUNDARY: Red warning walls at edges, player gets pushed back
+- SKYBOX: Use THREE.Color for sky gradient effect, add fog:
+    scene.fog = new THREE.FogExp2(0x87ceeb, 0.008)
+- LIGHTING: 
+    * Ambient light intensity 0.6
+    * 2 directional lights from different angles for no harsh shadows
+    * Add hemisphere light (sky blue top, green bottom)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🔫 WEAPON FIXES — Make guns feel real
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+- BULLET SPEED: Change bullet speed from current to 180 units/second
+  Use delta time: bullet.position.addScaledVector(bullet.direction, 180 * delta)
+- FIRE LAG FIX: Shoot ray INSTANTLY on click using THREE.Raycaster
+  Do NOT spawn a visible bullet projectile for hitscan guns (AK47, AWP)
+  Only show a tracer line (thin red line that fades in 0.1s) for visual feedback
+- INSTANT HIT REGISTRATION: Use raycasting on client for visual feedback,
+  confirm on server within same tick
+- WEAPON STATS:
+    AK-47:  damage=28, fireRate=600ms, bullets=30/90, spread=0.03, auto=true
+    AWP:    damage=95, fireRate=1500ms, bullets=5/15, spread=0, auto=false, 
+            rightclick=4x zoom (change camera FOV to 20), sway when scoped
+    M1014:  damage=15 per pellet x8 pellets, fireRate=900ms, bullets=6/24,
+            spread=0.15, auto=false (shotgun spread pattern)
+- GUN SWITCH: 1/2/3 keys AND scroll wheel, 
+  show weapon model in bottom-right corner (simple 3D box shape in a separate scene)
+- RELOAD ANIMATION: Show "RELOADING..." text with a circular progress bar overlay
+- MUZZLE FLASH: Bright white point light at gun tip for 50ms on fire
+- SHELL EJECT: Small yellow box flies out to the right on fire, falls with gravity, disappears after 2s
+- RECOIL: Camera kicks up by 0.03 radians on each shot, smoothly returns over 0.2s
+- BULLET HOLES: Where bullet hits a wall, add a small dark circle decal (flat plane, dark gray)
+  Max 50 bullet holes, remove oldest when limit reached
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+💀 DAMAGE SYSTEM — Body part multipliers
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Each player has 3 hitboxes (THREE.Box3 for each):
+- HEAD (top sphere of capsule): 2.5x damage multiplier → instant kill with AWP, 70 with AK
+- UPPER BODY (torso): 1.0x damage (base damage)  
+- LEGS (lower half): 0.6x damage multiplier
+
+When a hit registers:
+- Show floating damage number above the enemy head:
+    * White number for body shots
+    * RED + bigger number for headshots (with "HEADSHOT!" text)
+    * Yellow smaller number for leg shots
+- Floating numbers rise up and fade out over 0.8s using CSS div elements
+- The enemy player model flashes red briefly (change material color to red for 100ms)
+- Add a blood particle effect: 8 small red spheres burst outward, fall with gravity, disappear
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🏃 MOVEMENT — Faster and smoother
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+- Player speed: 18 units/second (was too slow, increase significantly)
+- Sprint: Hold Shift = 28 units/second, slight FOV increase to 80
+- Crouch: Hold Ctrl = 9 units/second, camera lowers by 0.5 units, hitbox shrinks
+- Jump: Space = velocity.y = 12, gravity = -30
+- Head bobbing: Subtle up/down camera motion while walking (amplitude 0.06, frequency 8)
+- Footstep sounds: Use AudioContext to generate synthetic footstep clicks
+- Smooth acceleration/deceleration: Use lerp on velocity, don't snap speed
+- Collision: Player is a capsule (radius 0.4). Check collision with ALL obstacles, houses, trees
+  Use AABB collision — for each obstacle box, push player out if overlapping
+- Prevent climbing: If obstacle top is above player.y + 0.5, block movement (can't step up)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🎯 HUD IMPROVEMENTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+- CROSSHAIR: Dynamic crosshair, 4 lines that spread apart when:
+    * Moving: spread increases by 15px
+    * Shooting: spread increases by 20px, snaps back over 0.3s
+    * Crouching: spread decreases (more accurate)
+    * Scoped AWP: replace with small dot only
+- HITMARKER: When you hit someone, show an X hitmarker in center for 0.2s
+  Red X for kills, white X for normal hits
+- MINIMAP: Bottom right, 120x120px circular minimap
+    * Shows overhead view, player is center dot (white)
+    * Enemies shown as red dots
+    * Map boundary shown as circle
+    * Update every frame
+- DAMAGE INDICATOR: When YOU take damage, flash a red directional arrow 
+  on screen edge pointing toward attacker
+- LOW HEALTH: Below 30 HP, add red vignette pulsing effect on screen edges
+- KILL NOTIFICATION: Big "YOU KILLED [name]" text fades in/out center screen
+- AMMO: Show individual bullet icons (small rectangles) for remaining magazine
+  When low ammo (≤5), make ammo counter flash red
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🌐 MULTIPLAYER IMPROVEMENTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+- Interpolate other player positions smoothly (lerp factor 0.3 per frame)
+- Other players show:
+    * Capsule body (cylinder + sphere head)
+    * Team color: Team A = blue tint, Team B = red tint  
+    * Name tag floating above head (CSS div, always faces camera)
+    * Health bar above name (green→red based on HP)
+    * Gun model they're holding (small box in their hands)
+    * Death animation: capsule falls over (rotate 90deg) then fades out
+- Server tick rate: 64 per second
+- Client-side prediction: Move player locally, reconcile with server
+- Lag compensation: Server keeps 1s of position history for hit detection
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🔊 SOUND EFFECTS (Web Audio API — no files needed)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Generate ALL sounds procedurally using AudioContext (no external files):
+- Gunshot (AK47): Short noise burst, frequency sweep 800→200hz, duration 0.15s
+- Gunshot (AWP): Lower boom, 400→100hz, longer tail 0.4s  
+- Shotgun blast: Wide noise burst, very short 0.1s
+- Reload click: Two short tones (700hz then 500hz)
+- Empty gun click: Single short 300hz tone
+- Hit sound: Short high pitch 1200hz ding when YOU hit someone
+- Death sound: Low descending tone
+- Footsteps: Alternating 80hz and 100hz short pulses
+- Jump/land: Short 200hz thud on landing
+All sounds spatial (louder when enemy is closer) using PannerNode
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+⚙️ PERFORMANCE FIXES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+- Use renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+- Frustum culling enabled (default in Three.js, make sure objects have frustumCulled=true)
+- Use BufferGeometry for all objects
+- Merge static map geometry where possible using BufferGeometryUtils.mergeBufferGeometries
+- Cap frame rate awareness: use delta time everywhere, never hardcode timing
+- LOD: Trees far away (>80 units) show only trunk cylinder, no sphere
+- Object pooling for bullets, particles (pre-create 50, reuse)
+- Use instanced mesh for trees (THREE.InstancedMesh for all 20 trees)
+- Renderer settings: antialias=true, powerPreference='high-performance'
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🎮 EXTRA GAME FEEL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+- Screen shake: On taking damage, shake camera (random offset ±0.05) for 0.3s
+- Kill streak announcements: "DOUBLE KILL!", "TRIPLE KILL!", "RAMPAGE!" 
+  shown in center screen with different colors
+- Round timer: 5 minute rounds, show countdown top center
+- Post-death camera: On death, camera stays at death position and slowly rotates
+- Respawn screen: Shows killer's name, your stats, 5s countdown with progress bar
+- Lobby/waiting screen before game starts (need 2+ players)
+- TAB scoreboard: Full screen overlay showing Name/Kills/Deaths/KD Ratio/Ping
+- Settings menu (ESC): Mouse sensitivity slider, FOV slider, volume slider
+- First person hands: Show simple hand/arm geometry holding the gun (2 box shapes)
