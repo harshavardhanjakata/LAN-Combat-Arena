@@ -347,6 +347,8 @@
   function buildMap(info){
     mapInfo = info;
     obstacles.length = 0;
+    shootables.length = 0;
+    registerShootable(ground);
     // Houses
     for (const h of info.houses){
       const grp = new THREE.Group();
@@ -354,13 +356,13 @@
       for (const w of h.walls){
         const m = new THREE.Mesh(new THREE.BoxGeometry(w.sx, w.sy, w.sz), wmat);
         m.position.set(w.cx, w.cy, w.cz);
-        scene.add(m);
+        scene.add(m); registerShootable(m);
         obstacles.push({ min:[w.cx-w.sx/2, w.cy-w.sy/2, w.cz-w.sz/2], max:[w.cx+w.sx/2, w.cy+w.sy/2, w.cz+w.sz/2], type:'wall' });
       }
       const r = h.roof;
       const rm = new THREE.Mesh(new THREE.BoxGeometry(r.sx, r.sy, r.sz), new THREE.MeshLambertMaterial({ map: roofTex }));
       rm.position.set(r.cx, r.cy, r.cz);
-      scene.add(rm);
+      scene.add(rm); registerShootable(rm);
       obstacles.push({ min:[r.cx-r.sx/2, r.cy-r.sy/2, r.cz-r.sz/2], max:[r.cx+r.sx/2, r.cy+r.sy/2, r.cz+r.sz/2], type:'roof' });
     }
     // Trees: instanced for performance, with LOD
@@ -377,13 +379,13 @@
       // collider already in obstacles below
       obstacles.push({ min:[t.x-0.5, 0, t.z-0.5], max:[t.x+0.5, 4, t.z+0.5], type:'tree' });
     });
-    scene.add(treeInstanced);
+    scene.add(treeInstanced); registerShootable(treeInstanced);
     // Foliage spheres (per-tree, will toggle off if far)
     const foliageMat = new THREE.MeshLambertMaterial({ color: 0x2d5a1b });
     for (const td of treeData){
       const f = new THREE.Mesh(new THREE.SphereGeometry(2.5, 12, 10), foliageMat);
       f.position.set(td.x, 4.6, td.z);
-      scene.add(f);
+      scene.add(f); registerShootable(f);
       td.foliage = f;
     }
     // Covers
@@ -401,20 +403,18 @@
       geo = new THREE.BoxGeometry(c.sx, c.sy, c.sz);
       const m = new THREE.Mesh(geo, mat);
       m.position.set(c.cx, c.sy/2, c.cz);
-      scene.add(m);
+      scene.add(m); registerShootable(m);
       obstacles.push({ min:[c.cx-c.sx/2, 0, c.cz-c.sz/2], max:[c.cx+c.sx/2, c.sy, c.cz+c.sz/2], type:c.type });
       if (c.type==='car'){
-        // wheels
         const wm = new THREE.MeshLambertMaterial({ color: 0x111 });
         for (const dx of [-1.4, 1.4]) for (const dz of [-0.7, 0.7]){
           const w = new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,0.4,12), wm);
           w.rotation.z = Math.PI/2;
           w.position.set(c.cx+dx, 0.4, c.cz+dz);
-          scene.add(w);
+          scene.add(w); registerShootable(w);
         }
-        // roof
         const top = new THREE.Mesh(new THREE.BoxGeometry(c.sx*0.6, 0.6, c.sz*0.85), new THREE.MeshLambertMaterial({color:0x40505e}));
-        top.position.set(c.cx, c.sy+0.3, c.cz); scene.add(top);
+        top.position.set(c.cx, c.sy+0.3, c.cz); scene.add(top); registerShootable(top);
       }
     }
     // Boundary visual: red banner walls
@@ -454,11 +454,11 @@
     // body capsule (cylinder + sphere head)
     const bodyMat = new THREE.MeshLambertMaterial({ color: colorForTeam(p.team) });
     const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,1.4,12), bodyMat);
-    torso.position.y = 0.9; grp.add(torso);
+    torso.position.y = 0.9; grp.add(torso); registerShootable(torso);
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.32,12,10), new THREE.MeshLambertMaterial({color:0xf0c8a0}));
-    head.position.y = 1.7; grp.add(head);
+    head.position.y = 1.7; grp.add(head); registerShootable(head);
     const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.3,0.9,10), bodyMat);
-    legs.position.y = 0.45; grp.add(legs);
+    legs.position.y = 0.45; grp.add(legs); registerShootable(legs);
     // gun
     const gunMat = new THREE.MeshLambertMaterial({ color: 0x222 });
     const gun = new THREE.Mesh(new THREE.BoxGeometry(0.15,0.15,0.7), gunMat);
@@ -479,6 +479,9 @@
   }
   function removeRemote(id){
     const r = remotes.get(id); if (!r) return;
+    for (const part of [r.head, r.torso, r.legs]){
+      const i = shootables.indexOf(part); if (i>=0) shootables.splice(i,1);
+    }
     scene.remove(r.mesh);
     if (r.nameTag) r.nameTag.remove();
     remotes.delete(id);
@@ -625,13 +628,15 @@
     }
   }
 
-  // ====== Tracers / muzzle flash / shells (pooled) ======
+  // ====== Tracers (red LineSegments, 80ms) ======
+  const TRACER_MS = 80;
   const tracerPool = [];
-  for (let i=0;i<20;i++){
+  for (let i=0;i<32;i++){
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
-    const m = new THREE.LineBasicMaterial({ color: 0xffeebb, transparent:true, opacity:0.9 });
-    const l = new THREE.Line(g, m); l.visible = false; l.frustumCulled = false;
+    const m = new THREE.LineBasicMaterial({ color: 0xff3030, transparent:true, opacity:1.0 });
+    const l = new THREE.LineSegments(g, m); l.visible = false; l.frustumCulled = false;
+    l.userData.shootable = false;
     scene.add(l);
     tracerPool.push({ line:l, until:0 });
   }
@@ -641,15 +646,20 @@
     arr[0]=from.x; arr[1]=from.y; arr[2]=from.z;
     arr[3]=to.x; arr[4]=to.y; arr[5]=to.z;
     slot.line.geometry.attributes.position.needsUpdate = true;
-    slot.line.material.opacity = 0.9;
+    slot.line.material.opacity = 1.0;
     slot.line.visible = true;
-    slot.until = performance.now() + 100;
+    slot.until = performance.now() + TRACER_MS;
   }
   function updateTracers(now){
     for (const t of tracerPool){
       if (t.line.visible && now > t.until){ t.line.visible = false; }
     }
   }
+
+  // Shootable meshes for client-side raycast
+  const shootables = [];
+  const raycaster = new THREE.Raycaster();
+  function registerShootable(obj){ obj.userData.shootable = true; shootables.push(obj); }
   // Muzzle flash light (attached to camera for self)
   const muzzleLight = new THREE.PointLight(0xfff0a0, 0, 6);
   camera.add(muzzleLight);
@@ -771,7 +781,7 @@
     setAmmo(); setCrosshair();
   }
 
-  // ====== Firing ======
+  // ====== Firing (instant hitscan via THREE.Raycaster) ======
   let reloadingUntil = 0;
   function tryFire(){
     if (!local.alive) return;
@@ -783,19 +793,21 @@
     if (now < local.nextFireAt) return;
     local.nextFireAt = now + w.fireDelay;
 
-    // Build origin/dir(s)
+    // Build origin and forward vector
     const origin = new THREE.Vector3().copy(local.pos).add(new THREE.Vector3(0, 1.5, 0));
     const fwd = new THREE.Vector3(0,0,-1).applyEuler(new THREE.Euler(local.pitch, local.yaw, 0, 'YXZ'));
+
+    // Tracer origin: from gun barrel tip (camera-relative)
+    const camRight = new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion);
+    const camUp = new THREE.Vector3(0,1,0).applyQuaternion(camera.quaternion);
+    const tracerOrigin = origin.clone()
+      .add(camRight.clone().multiplyScalar(0.25))
+      .add(camUp.clone().multiplyScalar(-0.18))
+      .add(fwd.clone().multiplyScalar(0.6));
+
     const dirs = [];
-    if (local.weapon === 'shotgun'){
-      for (let i=0;i<(w.pellets||8);i++){
-        const d = fwd.clone();
-        d.x += (Math.random()*2-1) * w.spread;
-        d.y += (Math.random()*2-1) * w.spread;
-        d.z += (Math.random()*2-1) * w.spread;
-        d.normalize(); dirs.push({x:d.x,y:d.y,z:d.z});
-      }
-    } else {
+    const pellets = (local.weapon === 'shotgun') ? (w.pellets||8) : 1;
+    for (let i=0;i<pellets;i++){
       const d = fwd.clone();
       d.x += (Math.random()*2-1) * w.spread;
       d.y += (Math.random()*2-1) * w.spread;
@@ -803,16 +815,45 @@
       d.normalize();
       dirs.push({x:d.x,y:d.y,z:d.z});
     }
+
+    // INSTANT: client-side raycast for tracer + visual hit, then emit to server in same call
+    for (const d of dirs){
+      const dirV = new THREE.Vector3(d.x, d.y, d.z);
+      raycaster.set(origin, dirV);
+      raycaster.far = 500;
+      const hits = raycaster.intersectObjects(shootables, false);
+      let endPoint;
+      if (hits.length > 0){
+        const h = hits[0];
+        endPoint = h.point;
+        // bullet hole if the hit was a static world mesh (not a player part)
+        const isPlayerPart = (() => {
+          for (const r of remotes.values()){
+            if (h.object === r.head || h.object === r.torso || h.object === r.legs) return true;
+          }
+          return false;
+        })();
+        if (!isPlayerPart){
+          const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : dirV.clone().negate();
+          addBulletHole(endPoint, n);
+        }
+      } else {
+        endPoint = origin.clone().addScaledVector(dirV, 200);
+      }
+      spawnTracer(tracerOrigin, endPoint);
+    }
+
+    // Authoritative damage on server (same function, no setTimeout)
     socket.emit('shoot', { origin:{x:origin.x,y:origin.y,z:origin.z}, dirs, dir:dirs[0], t: Date.now() });
-    // Visual/audio effects locally
+
+    // Local effects
     flashMuzzle();
     ejectShell();
     crosshairKick = 20;
-    local.recoilV += 1.6; // recoil kick
+    local.recoilV += 1.6;
     if (local.weapon === 'ar') SFX.ak();
     else if (local.weapon === 'sniper') SFX.awp();
     else SFX.shotgun();
-    // Predict ammo
     local.ammo[local.weapon] = Math.max(0, (local.ammo[local.weapon]||0) - 1);
     setAmmo();
   }
@@ -868,19 +909,25 @@
     const r = remotes.get(id); if (r){ r.hpFill.style.width = Math.max(0, hp)+'%'; }
   });
   socket.on('shotFired', ({id, weapon, origin, results}) => {
-    // For self, draw tracers from the gun barrel; for others, from their head approx
-    const fromV = id === selfId
-      ? new THREE.Vector3(origin.x, origin.y, origin.z)
-      : (() => { const r = remotes.get(id); return r ? r.mesh.position.clone().add(new THREE.Vector3(0,1.4,0)) : new THREE.Vector3(origin.x,origin.y,origin.z); })();
+    // Skip self-echo entirely — we already drew tracers/holes client-side
+    if (id === selfId){
+      for (const r of results){
+        if (r.kind === 'player' && r.victim && r.point){
+          spawnBlood(r.point);
+          const rem = remotes.get(r.victim);
+          if (rem) flashRed(rem);
+        }
+      }
+      return;
+    }
+    const r0 = remotes.get(id);
+    const fromV = r0 ? r0.mesh.position.clone().add(new THREE.Vector3(0,1.4,0)) : new THREE.Vector3(origin.x,origin.y,origin.z);
     for (const r of results){
       if (r.point) spawnTracer(fromV, new THREE.Vector3(r.point.x, r.point.y, r.point.z));
-      // bullet hole on world hits
       if (r.kind === 'world' && r.point){
-        // approximate normal: from point back toward origin
         const n = new THREE.Vector3(fromV.x - r.point.x, fromV.y - r.point.y, fromV.z - r.point.z).normalize();
         addBulletHole(r.point, n);
       }
-      // blood on player hits — small particles
       if (r.kind === 'player' && r.victim && r.point){
         spawnBlood(r.point);
         const rem = remotes.get(r.victim);
@@ -997,7 +1044,7 @@
   }
 
   // ====== Movement / Collision ======
-  const SPEEDS = { walk: 18, sprint: 28, crouch: 9 };
+  const SPEEDS = { walk: 22, sprint: 35, crouch: 9 };
   const GRAVITY = 30;
   const JUMP_V = 12;
 
@@ -1013,10 +1060,15 @@
     if (keys['KeyD']) wishDir.add(rt);
     if (wishDir.lengthSq() > 0) wishDir.normalize();
     const target = wishDir.multiplyScalar(baseSpeed);
-    // Lerp horizontal velocity
-    const k = local.onGround ? 12 : 4;
-    local.vel.x += (target.x - local.vel.x) * Math.min(1, k*delta);
-    local.vel.z += (target.z - local.vel.z) * Math.min(1, k*delta);
+    // Instant acceleration on input; only lerp toward 0 when no input
+    if (wishDir.lengthSq() > 0){
+      local.vel.x = target.x;
+      local.vel.z = target.z;
+    } else {
+      const k = local.onGround ? 18 : 4;
+      local.vel.x += (0 - local.vel.x) * Math.min(1, k*delta);
+      local.vel.z += (0 - local.vel.z) * Math.min(1, k*delta);
+    }
     // Crouch
     local.crouching = !!keys['ControlLeft'] || !!keys['ControlRight'];
     // Sprint
