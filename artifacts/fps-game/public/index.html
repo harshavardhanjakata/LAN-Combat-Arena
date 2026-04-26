@@ -56,11 +56,11 @@
   #ammo.empty .cur{color:#ff3030;animation:flash 0.4s linear infinite}
   @keyframes flash{50%{opacity:.35}}
   /* Weapon selector: right side, 3 stacked boxes */
-  #weaponSwitch{position:fixed;right:16px;bottom:120px;display:flex;flex-direction:column;gap:6px;z-index:11}
-  #weaponSwitch .w{width:140px;height:44px;display:flex;align-items:center;gap:10px;padding:0 12px;background:rgba(0,0,0,0.7);border:1px solid transparent;border-radius:6px;font:700 13px system-ui;color:#bbb;transition:background .12s,border .12s,color .12s}
-  #weaponSwitch .w .icon{font-size:16px}
-  #weaponSwitch .w .key{font-size:11px;opacity:.65;margin-right:2px}
-  #weaponSwitch .w.active{background:rgba(255,255,255,0.12);border-color:#fff;color:#fff}
+  #weaponSwitch{position:fixed;right:16px;bottom:220px;display:flex;flex-direction:column;gap:6px;z-index:11;background:transparent;border:none;padding:0;margin:0}
+  #weaponSwitch .w{max-width:160px;display:flex;align-items:center;gap:10px;padding:6px 12px;background:rgba(0,0,0,0.3);border:1px solid transparent;border-radius:8px;font:700 13px system-ui;color:#fff;cursor:pointer;transition:background .12s,border .12s,color .12s,transform .12s}
+  #weaponSwitch .w .icon{font-size:15px}
+  #weaponSwitch .w .key{font-size:11px;color:#888;margin-right:2px}
+  #weaponSwitch .w.active{background:rgba(0,0,0,0.55);border-color:#fff;color:#fff}
   #killfeed{position:fixed;right:14px;top:14px;display:flex;flex-direction:column;gap:4px;align-items:flex-end;font:600 13px system-ui;max-width:380px}
   #killfeed .k{background:#0009;padding:6px 10px;border-radius:6px;animation:slidein .3s}
   #killfeed .hs{color:#ffcb5b}
@@ -81,6 +81,8 @@
   @keyframes streakpop{0%{transform:translate(-50%,-50%) scale(.6)}30%{transform:translate(-50%,-50%) scale(1.15)}100%{transform:translate(-50%,-50%) scale(1)}}
   #vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center, transparent 50%, rgba(220,40,40,.55) 100%);opacity:0;transition:opacity .2s;z-index:6}
   #vignette.on{opacity:1;animation:pulse 1.6s ease-in-out infinite}
+  #screenFlash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:7;transition:opacity .12s linear}
+  #screenFlash.on{opacity:.55}
   @keyframes pulse{50%{opacity:.6}}
   #damageDirs{position:fixed;inset:0;pointer-events:none;z-index:7}
   #damageDirs .arrow{position:absolute;left:50%;top:50%;width:0;height:0;transform-origin:0 100px;opacity:0;transition:opacity .3s;font:36px/1 monospace;color:#ff4040;text-shadow:0 0 8px #000}
@@ -129,6 +131,7 @@
   <div id="crosshair"><div class="l left"></div><div class="l right"></div><div class="l top"></div><div class="l bot"></div></div>
   <div id="hitmarker">×</div>
   <div id="vignette"></div>
+  <div id="screenFlash"></div>
   <div id="damageDirs"></div>
   <div id="vitals">
     <div class="v hp"><span class="icon">♥</span><span class="num" id="hp">100</span><div class="barwrap"><div class="bar" id="hpBar"></div></div></div>
@@ -558,7 +561,16 @@
     deathAt: 0, killer: null,
     recoil: 0, recoilV: 0,
     shake: 0,
+    landDip: 0, landDipUntil: 0,
+    camTilt: 0,
   };
+  function flashScreen(ms){
+    const el = document.getElementById('screenFlash');
+    if (!el) return;
+    el.classList.add('on');
+    clearTimeout(flashScreen._t);
+    flashScreen._t = setTimeout(() => el.classList.remove('on'), ms || 120);
+  }
   let camPitch = 0;
 
   // ====== Remote players ======
@@ -898,6 +910,13 @@
     socket.emit('switchWeapon', w);
     setAmmo(); setCrosshair();
   }
+  // Click-to-select on weapon boxes
+  document.querySelectorAll('#weaponSwitch .w').forEach(el => {
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      switchWeapon(el.dataset.w);
+    });
+  });
 
   // ====== Firing (instant hitscan via THREE.Raycaster) ======
   let reloadingUntil = 0;
@@ -968,7 +987,9 @@
     flashMuzzle();
     ejectShell();
     crosshairKick = 20;
-    local.recoilV += 1.6;
+    // Per-weapon recoil kick (vertical pitch impulse)
+    const _rk = local.weapon === 'sniper' ? 4.0 : (local.weapon === 'shotgun' ? 2.5 : 1.2);
+    local.recoilV += _rk;
     if (local.weapon === 'ar') SFX.ak();
     else if (local.weapon === 'sniper') SFX.awp();
     else SFX.shotgun();
@@ -1162,9 +1183,9 @@
   }
 
   // ====== Movement / Collision ======
-  const SPEEDS = { walk: 22, sprint: 35, crouch: 9 };
+  const SPEEDS = { walk: 8, sprint: 13, crouch: 4 };
   const GRAVITY = 28;
-  const JUMP_V = 11;
+  const JUMP_V = 10;
   const GROUND_Y = 0; // feet at y=0 (camera adds headY on top)
 
   function tryMove(delta){
@@ -1178,15 +1199,16 @@
     if (keys['KeyA']) wishDir.sub(rt);
     if (keys['KeyD']) wishDir.add(rt);
     if (wishDir.lengthSq() > 0) wishDir.normalize();
-    const target = wishDir.multiplyScalar(baseSpeed);
-    // Instant acceleration on input; only lerp toward 0 when no input
+    // Air control: 60% input strength while airborne
+    const inputStrength = local.onGround ? 1.0 : 0.6;
+    const target = wishDir.multiplyScalar(baseSpeed * inputStrength);
+    // Smooth movement with acceleration (lerp), even faster stop
     if (wishDir.lengthSq() > 0){
-      local.vel.x = target.x;
-      local.vel.z = target.z;
+      local.vel.x += (target.x - local.vel.x) * 0.18;
+      local.vel.z += (target.z - local.vel.z) * 0.18;
     } else {
-      const k = local.onGround ? 18 : 4;
-      local.vel.x += (0 - local.vel.x) * Math.min(1, k*delta);
-      local.vel.z += (0 - local.vel.z) * Math.min(1, k*delta);
+      local.vel.x += (0 - local.vel.x) * 0.22;
+      local.vel.z += (0 - local.vel.z) * 0.22;
     }
     // Crouch
     local.crouching = !!keys['ControlLeft'] || !!keys['ControlRight'];
@@ -1214,10 +1236,16 @@
     // Hard floor: never below GROUND_Y
     if (local.pos.y <= GROUND_Y){
       const wasFalling = !local.onGround && local.vel.y < -0.1;
+      const fellHard = local.vel.y < -15;
       local.pos.y = GROUND_Y;
       local.vel.y = 0;
       local.onGround = true;
-      if (wasFalling) SFX.land();
+      if (wasFalling){
+        SFX.land();
+        local.landDip = 0.08;            // camera dips, springs back
+        local.landDipUntil = performance.now() + 150;
+        if (fellHard) flashScreen(120);  // hard-landing white flash
+      }
     }
     // Footsteps
     const horizSpeed = Math.hypot(local.vel.x, local.vel.z);
@@ -1499,20 +1527,37 @@
       camera.position.set(local.pos.x + Math.cos(deathCamYaw)*4, local.pos.y+2.5, local.pos.z + Math.sin(deathCamYaw)*4);
       camera.lookAt(local.pos.x, local.pos.y+1, local.pos.z);
     } else {
-      camera.position.set(local.pos.x + bobX, local.pos.y + headY + bobY, local.pos.z);
+      // Landing dip: dip down then spring back over ~150ms
+      let dipY = 0;
+      if (local.landDipUntil > now){
+        const k = (local.landDipUntil - now) / 150; // 1 -> 0
+        dipY = -local.landDip * Math.sin(Math.PI * (1 - k)); // dip down then back up
+      } else {
+        local.landDip = 0;
+      }
+      camera.position.set(local.pos.x + bobX, local.pos.y + headY + bobY + dipY, local.pos.z);
       // shake
       if (local.shake > 0){
         camera.position.x += (Math.random()*2-1) * local.shake * 0.2;
         camera.position.y += (Math.random()*2-1) * local.shake * 0.2;
       }
+      // Camera tilt while strafing (A/D), only on ground & alive
+      let tiltTarget = 0;
+      if (local.onGround){
+        if (keys['KeyA']) tiltTarget = 0.025;
+        else if (keys['KeyD']) tiltTarget = -0.025;
+      }
+      local.camTilt += (tiltTarget - local.camTilt) * Math.min(1, dt*10);
       camera.rotation.set(0,0,0);
       camera.rotation.order = 'YXZ';
-      camera.rotation.y = camYaw; camera.rotation.x = camPitch;
+      camera.rotation.y = camYaw;
+      camera.rotation.x = camPitch;
+      camera.rotation.z = local.camTilt;
     }
-    // FOV
+    // FOV: 75 normal, 82 sprint, 20 scoped (AWP)
     let targetFov = fovBase;
-    if (local.zoom && local.weapon === 'sniper') targetFov = WEAPONS_INFO.sniper.zoomFov || 20;
-    else if (local.sprinting) targetFov = fovBase + 5;
+    if (local.zoom && local.weapon === 'sniper') targetFov = (WEAPONS_INFO && WEAPONS_INFO.sniper && WEAPONS_INFO.sniper.zoomFov) || 20;
+    else if (local.sprinting) targetFov = Math.max(fovBase, 82);
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt*8);
     camera.updateProjectionMatrix();
     // Render
