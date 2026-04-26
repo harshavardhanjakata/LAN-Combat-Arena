@@ -1,0 +1,234 @@
+Fix ALL of these critical bugs right now. Do not skip any:
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🖥️ FIX 1 — GAME CANVAS IS HALF SCREEN / LAYOUT BROKEN
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+The game canvas only fills the right half of the screen. Fix:
+- Set canvas/renderer to always fill 100vw x 100vh
+- Set body and html CSS: margin:0, padding:0, overflow:hidden, width:100%, height:100%
+- The Three.js canvas must be position:fixed, top:0, left:0, width:100vw, height:100vh, z-index:0
+- All HUD elements must be position:fixed and on top with z-index:10 or higher
+- Call renderer.setSize(window.innerWidth, window.innerHeight) on init AND on window resize
+- Remove any flex/grid layout wrapping the canvas — it must be fullscreen always
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🗺️ FIX 2 — MINIMAP IS GIANT AND BLOCKING SCREEN
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+The minimap circle is massive (takes up top-right quarter of screen). Fix:
+- Minimap must be exactly 140x140 pixels, circular, position:fixed, bottom:160px, right:16px
+- Use a small 2D canvas element (id="minimap") sized 140x140
+- Draw it using Canvas 2D API not Three.js renderer
+- Scale: 1 unit of game world = 0.45 pixels on minimap (so 300 world units = 135px)
+- Player always in center, rotate map around player based on camera yaw
+- Enemies = red dots 4px, player = white triangle 6px, obstacles = dark gray rectangles
+- Add a circular clip using ctx.arc + ctx.clip() so it stays in a circle
+- Add a thin white border around the minimap circle
+- Never let minimap overlap the weapon HUD at bottom right
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🌍 FIX 3 — PLAYER FALLING THROUGH FLOOR / GRAVITY BROKEN
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Player falls down even when standing still. This means ground collision is broken. Fix:
+- Define a constant: GROUND_Y = 1.0 (player camera height above ground)
+- Every frame: if player.position.y <= GROUND_Y then set player.position.y = GROUND_Y, 
+  set velocityY = 0, set isOnGround = true
+- Gravity only applies when isOnGround is false: velocityY -= 28 * delta
+- Jump: only allowed when isOnGround === true, set velocityY = 11, isOnGround = false
+- Apply: player.position.y += velocityY * delta each frame
+- This must be simple and reliable — do NOT use a physics engine, just this math
+- Test: player standing still must NEVER move downward
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🔫 FIX 4 — AK-47 FULL AUTO NOT WORKING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+AK-47 only fires one bullet per click instead of full auto. Fix:
+- On mousedown: set isMouseDown = true
+- On mouseup: set isMouseDown = false  
+- In the game loop (every frame): 
+    if (isMouseDown && currentGun.auto === true) {
+        const now = Date.now()
+        if (now - lastShotTime >= currentGun.fireRate) {
+            shoot()
+            lastShotTime = now
+        }
+    }
+- AK-47 config: { auto: true, fireRate: 100 }   ← 100ms between shots = 600 RPM
+- AWP config: { auto: false, fireRate: 1400 }
+- M1014 config: { auto: false, fireRate: 850 }
+- The shoot() function fires ONE raycast and emits to server
+- Do NOT use setInterval for shooting — use the game loop check above
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🔋 FIX 5 — AMMO IS TOO LOW, INCREASE ALL AMMO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Ammo runs out way too fast. Set these values:
+- AK-47:  magazine = 30, reserve = 270  (9 full reloads)
+- AWP:    magazine = 10, reserve = 50   (5 reloads)
+- M1014:  magazine = 8,  reserve = 64   (8 reloads)
+- When reserve > 0, pressing R reloads: magazine refills, reserve decreases by bullets used
+- If reserve = 0 and magazine = 0, show "NO AMMO" flashing red text
+- Auto-reload when magazine hits 0 and player is not shooting
+- Ammo display format: "30 | 270" in bottom left, magazine number is big and white, 
+  reserve is smaller and gray
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🔊 FIX 6 — SOUND EFFECTS ARE BAD, REBUILD THEM
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Replace ALL sounds with these Web Audio API implementations. No external files needed:
+
+function createAudioContext() {
+    window.audioCtx = new (window.AudioContext || window.webkitAudioContext)()
+}
+
+function playAK47Shot() {
+    const ctx = audioCtx
+    const bufferSize = ctx.sampleRate * 0.3
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 2)
+    }
+    const source = ctx.createBufferSource()
+    source.buffer = buffer
+    const gainNode = ctx.createGain()
+    gainNode.gain.setValueAtTime(1.2, ctx.currentTime)
+    gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3)
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.frequency.value = 800
+    filter.Q.value = 0.8
+    source.connect(filter)
+    filter.connect(gainNode)
+    gainNode.connect(ctx.destination)
+    source.start()
+}
+
+function playAWPShot() {
+    const ctx = audioCtx
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    const noise = ctx.createBufferSource()
+    const bufSize = ctx.sampleRate * 0.5
+    const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate)
+    const d = buf.getChannelData(0)
+    for (let i = 0; i < bufSize; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/bufSize, 1.5)
+    noise.buffer = buf
+    const noiseGain = ctx.createGain()
+    noiseGain.gain.value = 1.5
+    noise.connect(noiseGain)
+    noiseGain.connect(ctx.destination)
+    noise.start()
+    osc.type = 'sawtooth'
+    osc.frequency.setValueAtTime(180, ctx.currentTime)
+    osc.frequency.exponentialRampToValueAtTime(40, ctx.currentTime + 0.4)
+    gain.gain.setValueAtTime(0.8, ctx.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4)
+    osc.connect(gain)
+    gain.connect(ctx.destination)
+    osc.start()
+    osc.stop(ctx.currentTime + 0.4)
+}
+
+function playShotgunBlast() {
+    const ctx = audioCtx
+    const bufSize = ctx.sampleRate * 0.2
+    const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate)
+    const d = buf.getChannelData(0)
+    for (let i = 0; i < bufSize; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/bufSize, 0.5)
+    const src = ctx.createBufferSource()
+    src.buffer = buf
+    const gain = ctx.createGain()
+    gain.gain.setValueAtTime(2.0, ctx.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2)
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.frequency.value = 1200
+    src.connect(filter)
+    filter.connect(gain)
+    gain.connect(ctx.destination)
+    src.start()
+}
+
+function playHitSound() {
+    const ctx = audioCtx
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.frequency.value = 1400
+    osc.type = 'sine'
+    gain.gain.setValueAtTime(0.4, ctx.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08)
+    osc.connect(gain)
+    gain.connect(ctx.destination)
+    osc.start()
+    osc.stop(ctx.currentTime + 0.08)
+}
+
+function playEmptyClick() {
+    const ctx = audioCtx
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.frequency.value = 300
+    osc.type = 'square'
+    gain.gain.setValueAtTime(0.15, ctx.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.05)
+    osc.connect(gain)
+    gain.connect(ctx.destination)
+    osc.start()
+    osc.stop(ctx.currentTime + 0.05)
+}
+
+function playFootstep() {
+    const ctx = audioCtx
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.frequency.value = 90
+    osc.type = 'sine'
+    gain.gain.setValueAtTime(0.18, ctx.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08)
+    osc.connect(gain)
+    gain.connect(ctx.destination)
+    osc.start()
+    osc.stop(ctx.currentTime + 0.08)
+}
+
+function playReloadSound() {
+    const ctx = audioCtx
+    // Click 1
+    const o1 = ctx.createOscillator()
+    const g1 = ctx.createGain()
+    o1.frequency.value = 600; o1.type = 'square'
+    g1.gain.setValueAtTime(0.2, ctx.currentTime)
+    g1.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.06)
+    o1.connect(g1); g1.connect(ctx.destination)
+    o1.start(); o1.stop(ctx.currentTime + 0.06)
+    // Click 2 after delay
+    setTimeout(() => {
+        const o2 = ctx.createOscillator()
+        const g2 = ctx.createGain()
+        o2.frequency.value = 450; o2.type = 'square'
+        g2.gain.setValueAtTime(0.2, ctx.currentTime)
+        g2.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.06)
+        o2.connect(g2); g2.connect(ctx.destination)
+        o2.start(); o2.stop(ctx.currentTime + 0.06)
+    }, 300)
+}
+
+- Call createAudioContext() on first user click (not on page load — browsers block it)
+- Call the right sound function when: shooting, hitting enemy, empty mag click, footstep every 0.4s while moving, reload
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🎯 FIX 7 — CLEAN UP BOTTOM RIGHT HUD
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+The bottom right area is cluttered and broken. Rebuild it cleanly:
+- Weapon selector: 3 boxes stacked vertically, position:fixed, right:16px, bottom:200px
+  Each box: 140px wide, 44px tall, dark background rgba(0,0,0,0.7), rounded corners 6px
+  Show "1 · AK-47", "2 · AWP", "3 · M1014" with small gun icon
+  Active weapon: highlighted with white border and brighter background
+- Health display: position:fixed, bottom:16px, left:16px
+  Heart icon + HP number, shield icon + armor number
+  Use colored bars not just numbers: green bar for HP, blue bar for armor
+- Ammo display: position:fixed, bottom:16px, right:16px
+  Format: [gun name]\n[mag] / [reserve]
+  Large white mag count, smaller gray reserve count
+- Remove any black boxes or overlapping panels that aren't part of the above layout
+- Make sure "Made with Replit" badge doesn't break layout — position it out of the way

@@ -7,9 +7,9 @@
 <style>
   :root{ --bg:#0c0f12; --fg:#e9eef3; --acc:#7be38b; --red:#ff4d4d; --blue:#4da3ff; }
   *{box-sizing:border-box}
-  html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;overflow:hidden;user-select:none}
-  canvas#game{display:block;width:100vw;height:100vh}
-  #ui{position:fixed;inset:0;pointer-events:none;z-index:5}
+  html,body{margin:0;padding:0;width:100%;height:100%;background:var(--bg);color:var(--fg);font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;overflow:hidden;user-select:none}
+  canvas#game{position:fixed;top:0;left:0;width:100vw;height:100vh;display:block;z-index:0}
+  #ui{position:fixed;inset:0;pointer-events:none;z-index:10}
   #start{position:fixed;inset:0;background:radial-gradient(1200px 600px at 50% 30%, #182230 0%, #0c0f12 70%);display:flex;align-items:center;justify-content:center;z-index:50;pointer-events:auto}
   #start .card{background:#11161c;border:1px solid #233040;border-radius:14px;padding:28px 32px;width:min(440px,90vw);box-shadow:0 20px 80px #0008}
   #start h1{margin:0 0 6px;font-size:28px;letter-spacing:.5px}
@@ -35,22 +35,32 @@
   #hitmarker.show{opacity:1;animation:hitfade .25s linear}
   #hitmarker.kill{color:#ff5c5c}
   @keyframes hitfade{0%{opacity:1;transform:translate(-50%,-50%) scale(1.3)}100%{opacity:0;transform:translate(-50%,-50%) scale(1)}}
-  #vitals{position:fixed;left:18px;bottom:16px;display:flex;gap:14px;align-items:center;font-weight:700}
-  #vitals .v{display:flex;align-items:center;gap:8px;background:#0008;padding:8px 12px;border-radius:8px;backdrop-filter:blur(6px)}
-  #vitals .num{font-size:24px}
-  #vitals .icon{font-size:18px;opacity:.9}
-  #ammo{position:fixed;right:18px;bottom:16px;display:flex;gap:10px;align-items:flex-end;background:#0008;padding:10px 14px;border-radius:8px;backdrop-filter:blur(6px)}
-  #ammo .cur{font:700 28px monospace}
-  #ammo .res{font:600 16px monospace;opacity:.75}
-  #ammo .name{font:700 12px system-ui;opacity:.85;letter-spacing:.5px}
-  #ammoBullets{display:flex;gap:2px;margin-top:4px;flex-wrap:wrap;max-width:160px}
-  #ammoBullets i{display:block;width:6px;height:14px;background:#dca;border-radius:1px}
-  #ammoBullets i.empty{background:#444}
+  /* Vitals: bottom-left HP/armor with bars */
+  #vitals{position:fixed;left:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;font-weight:700;z-index:11}
+  #vitals .v{display:flex;align-items:center;gap:10px;background:rgba(0,0,0,0.7);padding:8px 12px;border-radius:8px;min-width:200px}
+  #vitals .icon{font-size:18px;width:20px;text-align:center}
+  #vitals .num{font-size:22px;min-width:42px;text-align:right}
+  #vitals .barwrap{flex:1;height:8px;background:#222;border-radius:4px;overflow:hidden}
+  #vitals .bar{height:100%;width:100%;transition:width .15s linear}
+  #vitals .v.hp .bar{background:linear-gradient(90deg,#5cd66a,#9be86a)}
+  #vitals .v.ar .bar{background:linear-gradient(90deg,#4da3ff,#7bd3ff)}
+  #vitals .v.hp .icon{color:#ff4d6d}
+  #vitals .v.ar .icon{color:#4da3ff}
+  /* Ammo: bottom-right */
+  #ammo{position:fixed;right:16px;bottom:16px;background:rgba(0,0,0,0.7);padding:10px 16px;border-radius:8px;text-align:right;min-width:170px;z-index:11}
+  #ammo .name{font:700 12px system-ui;opacity:.85;letter-spacing:1px;margin-bottom:4px}
+  #ammo .cur{font:800 36px monospace;color:#fff;line-height:1}
+  #ammo .sep{font:600 22px monospace;color:#888;margin:0 4px}
+  #ammo .res{font:600 18px monospace;color:#888}
   #ammo.low .cur{color:#ff5252;animation:flash 0.5s linear infinite}
-  @keyframes flash{50%{opacity:.4}}
-  #weaponSwitch{position:fixed;right:18px;bottom:130px;display:flex;flex-direction:column;gap:6px;background:#0006;padding:8px;border-radius:8px;font:600 12px system-ui}
-  #weaponSwitch div{padding:4px 10px;border-radius:6px;opacity:.65}
-  #weaponSwitch div.active{background:#fff2;opacity:1}
+  #ammo.empty .cur{color:#ff3030;animation:flash 0.4s linear infinite}
+  @keyframes flash{50%{opacity:.35}}
+  /* Weapon selector: right side, 3 stacked boxes */
+  #weaponSwitch{position:fixed;right:16px;bottom:120px;display:flex;flex-direction:column;gap:6px;z-index:11}
+  #weaponSwitch .w{width:140px;height:44px;display:flex;align-items:center;gap:10px;padding:0 12px;background:rgba(0,0,0,0.7);border:1px solid transparent;border-radius:6px;font:700 13px system-ui;color:#bbb;transition:background .12s,border .12s,color .12s}
+  #weaponSwitch .w .icon{font-size:16px}
+  #weaponSwitch .w .key{font-size:11px;opacity:.65;margin-right:2px}
+  #weaponSwitch .w.active{background:rgba(255,255,255,0.12);border-color:#fff;color:#fff}
   #killfeed{position:fixed;right:14px;top:14px;display:flex;flex-direction:column;gap:4px;align-items:flex-end;font:600 13px system-ui;max-width:380px}
   #killfeed .k{background:#0009;padding:6px 10px;border-radius:6px;animation:slidein .3s}
   #killfeed .hs{color:#ffcb5b}
@@ -74,7 +84,7 @@
   @keyframes pulse{50%{opacity:.6}}
   #damageDirs{position:fixed;inset:0;pointer-events:none;z-index:7}
   #damageDirs .arrow{position:absolute;left:50%;top:50%;width:0;height:0;transform-origin:0 100px;opacity:0;transition:opacity .3s;font:36px/1 monospace;color:#ff4040;text-shadow:0 0 8px #000}
-  #minimap{position:fixed;right:14px;top:60px;width:140px;height:140px;border-radius:50%;background:#0a0e12cc;border:2px solid #2c3a4d;overflow:hidden;z-index:6}
+  #minimap{position:fixed;right:16px;top:16px;width:140px;height:140px;border-radius:50%;background:rgba(10,14,18,0.8);border:2px solid #fff;overflow:hidden;z-index:11;box-shadow:0 4px 16px #0008}
   #minimap canvas{width:100%;height:100%;display:block}
   #timer{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#000a;padding:6px 14px;border-radius:8px;font:700 18px monospace;letter-spacing:1px}
   #pauseHint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#000c;padding:14px 22px;border-radius:10px;font-size:14px;display:none;pointer-events:none}
@@ -121,20 +131,17 @@
   <div id="vignette"></div>
   <div id="damageDirs"></div>
   <div id="vitals">
-    <div class="v"><span class="icon">♥</span><span class="num" id="hp">100</span></div>
-    <div class="v"><span class="icon">⛨</span><span class="num" id="armor">50</span></div>
+    <div class="v hp"><span class="icon">♥</span><span class="num" id="hp">100</span><div class="barwrap"><div class="bar" id="hpBar"></div></div></div>
+    <div class="v ar"><span class="icon">⛨</span><span class="num" id="armor">50</span><div class="barwrap"><div class="bar" id="armorBar"></div></div></div>
   </div>
   <div id="ammo">
-    <div>
-      <div class="name" id="wname">AK-47</div>
-      <div><span class="cur" id="ammoCur">30</span> <span class="res">/ <span id="ammoRes">90</span></span></div>
-      <div id="ammoBullets"></div>
-    </div>
+    <div class="name" id="wname">AK-47</div>
+    <div><span class="cur" id="ammoCur">30</span><span class="sep">|</span><span class="res" id="ammoRes">270</span></div>
   </div>
   <div id="weaponSwitch">
-    <div data-w="ar" class="active">1 · AK-47</div>
-    <div data-w="sniper">2 · AWP</div>
-    <div data-w="shotgun">3 · M1014</div>
+    <div class="w active" data-w="ar"><span class="key">1</span><span class="icon">▰▱</span><span>AK-47</span></div>
+    <div class="w" data-w="sniper"><span class="key">2</span><span class="icon">▬▭</span><span>AWP</span></div>
+    <div class="w" data-w="shotgun"><span class="key">3</span><span class="icon">▣▭</span><span>M1014</span></div>
   </div>
   <div id="killfeed"></div>
   <div id="scoreboard"><div class="panel">
@@ -143,7 +150,7 @@
   </div></div>
   <div id="killNotif"></div>
   <div id="streak"></div>
-  <div id="minimap"><canvas id="miniCanvas" width="280" height="280"></canvas></div>
+  <div id="minimap"><canvas id="miniCanvas" width="140" height="140"></canvas></div>
   <div id="timer">5:00</div>
   <div id="pauseHint">Click to resume · ESC = settings</div>
   <div id="reload">RELOADING<canvas class="ring" id="reloadRing" width="40" height="40"></canvas></div>
@@ -273,15 +280,125 @@
       src.start(); src.stop(a.currentTime+dur+0.02);
     } catch(e){}
   }
+  // Per-spec Web Audio sound effects
+  function _akShot(){
+    try {
+      const ctx = audioCtx();
+      const bufferSize = ctx.sampleRate * 0.3;
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++){
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 2);
+      }
+      const source = ctx.createBufferSource(); source.buffer = buffer;
+      const gainNode = ctx.createGain();
+      gainNode.gain.setValueAtTime(1.2, ctx.currentTime);
+      gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass'; filter.frequency.value = 800; filter.Q.value = 0.8;
+      source.connect(filter); filter.connect(gainNode); gainNode.connect(ctx.master);
+      source.start();
+    } catch(e){}
+  }
+  function _awpShot(){
+    try {
+      const ctx = audioCtx();
+      const noise = ctx.createBufferSource();
+      const bufSize = ctx.sampleRate * 0.5;
+      const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/bufSize, 1.5);
+      noise.buffer = buf;
+      const noiseGain = ctx.createGain(); noiseGain.gain.value = 1.2;
+      noise.connect(noiseGain); noiseGain.connect(ctx.master); noise.start();
+      const osc = ctx.createOscillator(); const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(180, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(40, ctx.currentTime + 0.4);
+      gain.gain.setValueAtTime(0.8, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+      osc.connect(gain); gain.connect(ctx.master);
+      osc.start(); osc.stop(ctx.currentTime + 0.4);
+    } catch(e){}
+  }
+  function _shotgunBlast(){
+    try {
+      const ctx = audioCtx();
+      const bufSize = ctx.sampleRate * 0.2;
+      const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/bufSize, 0.5);
+      const src = ctx.createBufferSource(); src.buffer = buf;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(1.6, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass'; filter.frequency.value = 1200;
+      src.connect(filter); filter.connect(gain); gain.connect(ctx.master);
+      src.start();
+    } catch(e){}
+  }
+  function _hit(){
+    try {
+      const ctx = audioCtx();
+      const osc = ctx.createOscillator(); const gain = ctx.createGain();
+      osc.frequency.value = 1400; osc.type = 'sine';
+      gain.gain.setValueAtTime(0.4, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
+      osc.connect(gain); gain.connect(ctx.master);
+      osc.start(); osc.stop(ctx.currentTime + 0.08);
+    } catch(e){}
+  }
+  function _empty(){
+    try {
+      const ctx = audioCtx();
+      const osc = ctx.createOscillator(); const gain = ctx.createGain();
+      osc.frequency.value = 300; osc.type = 'square';
+      gain.gain.setValueAtTime(0.15, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.05);
+      osc.connect(gain); gain.connect(ctx.master);
+      osc.start(); osc.stop(ctx.currentTime + 0.05);
+    } catch(e){}
+  }
+  function _foot(){
+    try {
+      const ctx = audioCtx();
+      const osc = ctx.createOscillator(); const gain = ctx.createGain();
+      osc.frequency.value = 90; osc.type = 'sine';
+      gain.gain.setValueAtTime(0.18, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
+      osc.connect(gain); gain.connect(ctx.master);
+      osc.start(); osc.stop(ctx.currentTime + 0.08);
+    } catch(e){}
+  }
+  function _reload(){
+    try {
+      const ctx = audioCtx();
+      const o1 = ctx.createOscillator(); const g1 = ctx.createGain();
+      o1.frequency.value = 600; o1.type = 'square';
+      g1.gain.setValueAtTime(0.2, ctx.currentTime);
+      g1.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.06);
+      o1.connect(g1); g1.connect(ctx.master); o1.start(); o1.stop(ctx.currentTime + 0.06);
+      setTimeout(() => {
+        const c2 = audioCtx();
+        const o2 = c2.createOscillator(); const g2 = c2.createGain();
+        o2.frequency.value = 450; o2.type = 'square';
+        g2.gain.setValueAtTime(0.2, c2.currentTime);
+        g2.gain.exponentialRampToValueAtTime(0.001, c2.currentTime + 0.06);
+        o2.connect(g2); g2.connect(c2.master);
+        o2.start(); o2.stop(c2.currentTime + 0.06);
+      }, 300);
+    } catch(e){}
+  }
   const SFX = {
-    ak: ()=> playNoise(0.15, 800, 200, 0.55),
-    awp: ()=> { playNoise(0.4, 400, 100, 0.6); playTone(120, 60, 0.4, 'sine', 0.3); },
-    shotgun: ()=> playNoise(0.1, 600, 120, 0.6),
-    reload: ()=> { playTone(700, 700, 0.05, 'square', 0.3); setTimeout(()=>playTone(500,500,0.05,'square',0.3),120); },
-    empty: ()=> playTone(300, 280, 0.08, 'square', 0.25),
-    hit: ()=> playTone(1200, 1200, 0.07, 'sine', 0.35),
+    ak: _akShot,
+    awp: _awpShot,
+    shotgun: _shotgunBlast,
+    reload: _reload,
+    empty: _empty,
+    hit: _hit,
     death: ()=> playTone(220, 80, 0.6, 'sine', 0.4),
-    foot: (alt)=> playTone(alt?80:100, alt?70:90, 0.06, 'square', 0.12),
+    foot: _foot,
     land: ()=> playTone(220, 120, 0.12, 'sine', 0.3),
     remoteShot: (weapon, pos)=> {
       if (weapon==='ar') playNoise(0.15, 800, 200, 0.4, pos);
@@ -493,7 +610,6 @@
     armor: document.getElementById('armor'),
     ammoCur: document.getElementById('ammoCur'),
     ammoRes: document.getElementById('ammoRes'),
-    ammoBullets: document.getElementById('ammoBullets'),
     wname: document.getElementById('wname'),
     ammoBox: document.getElementById('ammo'),
     crosshair: document.getElementById('crosshair'),
@@ -524,28 +640,30 @@
   };
 
   function setVitals(){
-    hud.hp.textContent = Math.max(0, Math.round(local.hp));
-    hud.armor.textContent = Math.max(0, Math.round(local.armor));
-    hud.vignette = hud.vignette;
-    document.getElementById('vignette').classList.toggle('on', local.alive && local.hp <= 30);
+    const hp = Math.max(0, Math.round(local.hp));
+    const ar = Math.max(0, Math.round(local.armor));
+    hud.hp.textContent = hp;
+    hud.armor.textContent = ar;
+    document.getElementById('hpBar').style.width = Math.min(100, (hp/MAX_HP)*100) + '%';
+    document.getElementById('armorBar').style.width = Math.min(100, (ar/MAX_ARMOR)*100) + '%';
+    document.getElementById('vignette').classList.toggle('on', local.alive && hp <= 30);
   }
   function setAmmo(){
     const w = WEAPONS_INFO ? WEAPONS_INFO[local.weapon] : { mag:30, name:'AK-47' };
     const cur = local.ammo[local.weapon] || 0;
     const res = local.reserve[local.weapon] || 0;
     hud.wname.textContent = w.name;
-    hud.ammoCur.textContent = cur;
-    hud.ammoRes.textContent = res;
-    hud.ammoBox.classList.toggle('low', cur <= 5);
-    // bullet icons
-    hud.ammoBullets.innerHTML = '';
-    const max = w.mag;
-    for (let i=0;i<max;i++){
-      const e = document.createElement('i');
-      if (i >= cur) e.className = 'empty';
-      hud.ammoBullets.appendChild(e);
+    if (cur === 0 && res === 0){
+      hud.ammoCur.textContent = 'NO AMMO';
+      hud.ammoBox.classList.remove('low');
+      hud.ammoBox.classList.add('empty');
+    } else {
+      hud.ammoCur.textContent = cur;
+      hud.ammoBox.classList.toggle('low', cur <= 5);
+      hud.ammoBox.classList.remove('empty');
     }
-    document.querySelectorAll('#weaponSwitch div').forEach(d => d.classList.toggle('active', d.dataset.w === local.weapon));
+    hud.ammoRes.textContent = res;
+    document.querySelectorAll('#weaponSwitch .w').forEach(d => d.classList.toggle('active', d.dataset.w === local.weapon));
   }
   function setCrosshair(){
     const w = WEAPONS_INFO ? WEAPONS_INFO[local.weapon] : null;
@@ -868,8 +986,8 @@
     local.team = data.you.team;
     local.pos.set(data.you.pos.x, data.you.pos.y, data.you.pos.z);
     local.hp = data.you.hp; local.armor = data.you.armor;
-    local.ammo = { ar:30, sniper:5, shotgun:6 };
-    local.reserve = { ar:90, sniper:15, shotgun:24 };
+    local.ammo = { ar:30, sniper:10, shotgun:8 };
+    local.reserve = { ar:270, sniper:50, shotgun:64 };
     local.nextFireAt = 0;
     roundEndsAt = data.roundEndsAt;
     setVitals(); setAmmo(); setCrosshair();
@@ -1045,8 +1163,9 @@
 
   // ====== Movement / Collision ======
   const SPEEDS = { walk: 22, sprint: 35, crouch: 9 };
-  const GRAVITY = 30;
-  const JUMP_V = 12;
+  const GRAVITY = 28;
+  const JUMP_V = 11;
+  const GROUND_Y = 0; // feet at y=0 (camera adds headY on top)
 
   function tryMove(delta){
     if (!local.alive) return;
@@ -1073,12 +1192,15 @@
     local.crouching = !!keys['ControlLeft'] || !!keys['ControlRight'];
     // Sprint
     local.sprinting = (!!keys['ShiftLeft'] || !!keys['ShiftRight']) && !local.crouching && (keys['KeyW']);
-    // Jump
-    if ((keys['Space']) && local.onGround){ local.vel.y = JUMP_V; local.onGround = false; }
-    // Gravity
-    local.vel.y -= GRAVITY * delta;
+    // Jump (only when on ground)
+    const wasOnGround = local.onGround;
+    if (keys['Space'] && wasOnGround){ local.vel.y = JUMP_V; local.onGround = false; }
+    // Gravity ONLY applies when in air
+    if (!local.onGround) local.vel.y -= GRAVITY * delta;
+    else if (local.vel.y < 0) local.vel.y = 0;
+    // Optimistically mark airborne so falling off edges works; landing checks below re-set true
+    local.onGround = false;
     // Move with collision
-    const oldY = local.pos.y;
     const dx = local.vel.x * delta, dy = local.vel.y * delta, dz = local.vel.z * delta;
     moveAxis('x', dx);
     moveAxis('z', dz);
@@ -1089,9 +1211,13 @@
     if (local.pos.x < -half+1) { local.pos.x = -half+1; local.vel.x = 0; }
     if (local.pos.z > half-1) { local.pos.z = half-1; local.vel.z = 0; }
     if (local.pos.z < -half+1) { local.pos.z = -half+1; local.vel.z = 0; }
-    // Land detection
-    if (!local.onGround && local.pos.y <= 0.001 + 0 && local.vel.y <= 0){
-      local.pos.y = 0; local.vel.y = 0; local.onGround = true; SFX.land();
+    // Hard floor: never below GROUND_Y
+    if (local.pos.y <= GROUND_Y){
+      const wasFalling = !local.onGround && local.vel.y < -0.1;
+      local.pos.y = GROUND_Y;
+      local.vel.y = 0;
+      local.onGround = true;
+      if (wasFalling) SFX.land();
     }
     // Footsteps
     const horizSpeed = Math.hypot(local.vel.x, local.vel.z);
@@ -1246,17 +1372,17 @@
 
   // ====== Minimap ======
   function drawMinimap(){
-    const ctx = hud.minimap; const W = 280;
+    const ctx = hud.minimap; const W = 140;
     ctx.clearRect(0,0,W,W);
     ctx.save();
-    ctx.beginPath(); ctx.arc(W/2, W/2, W/2-2, 0, Math.PI*2); ctx.clip();
+    ctx.beginPath(); ctx.arc(W/2, W/2, W/2-1, 0, Math.PI*2); ctx.clip();
     ctx.fillStyle = '#1a2218'; ctx.fillRect(0,0,W,W);
-    // map scale: 300 units fits W (rotated by yaw)
-    const scale = W / 300;
+    // 1 world unit = 0.45 px (300 units => 135 px, fits 140)
+    const scale = 0.45;
     ctx.translate(W/2, W/2);
     ctx.rotate(-local.yaw);
     // obstacles outlines
-    ctx.fillStyle = '#3e4a3a';
+    ctx.fillStyle = '#3a4538';
     for (const ob of obstacles){
       if (ob.type === 'tree') continue;
       const cx = (ob.min[0]+ob.max[0])/2, cz=(ob.min[2]+ob.max[2])/2;
@@ -1266,21 +1392,21 @@
     // trees
     ctx.fillStyle = '#2d5a1b';
     for (const t of treeData){
-      ctx.beginPath(); ctx.arc((t.x - local.pos.x)*scale, (t.z - local.pos.z)*scale, 1.5, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc((t.x - local.pos.x)*scale, (t.z - local.pos.z)*scale, 1.2, 0, Math.PI*2); ctx.fill();
     }
-    // enemies
+    // enemies / teammates
     for (const r of remotes.values()){
       if (!r.data.alive) continue;
-      ctx.fillStyle = r.data.team === local.team ? '#7be38b' : '#ff5252';
+      ctx.fillStyle = r.data.team === local.team ? '#7be38b' : '#ff4d4d';
       ctx.beginPath();
       ctx.arc((r.mesh.position.x - local.pos.x)*scale, (r.mesh.position.z - local.pos.z)*scale, 3, 0, Math.PI*2);
       ctx.fill();
     }
     ctx.restore();
-    // self always center, pointing up
+    // self: white triangle pointing up, 6px
     ctx.fillStyle = '#fff'; ctx.strokeStyle='#000'; ctx.lineWidth=1;
     ctx.beginPath();
-    ctx.moveTo(W/2, W/2-6); ctx.lineTo(W/2-5, W/2+5); ctx.lineTo(W/2+5, W/2+5); ctx.closePath();
+    ctx.moveTo(W/2, W/2-7); ctx.lineTo(W/2-5, W/2+5); ctx.lineTo(W/2+5, W/2+5); ctx.closePath();
     ctx.fill(); ctx.stroke();
   }
 
@@ -1329,10 +1455,18 @@
       // shake decay
       local.shake -= local.shake * Math.min(1, dt*4);
       if (local.shake < 0.001) local.shake = 0;
-      // continuous fire for AK
+      // continuous fire for full-auto weapons (AK)
       if (mouseDown && local.alive && !chatOpen && !settingsOpen && WEAPONS_INFO){
         const w = WEAPONS_INFO[local.weapon];
         if (w.auto && performance.now() >= local.nextFireAt) tryFire();
+      }
+      // Auto-reload: when magazine empties and player isn't holding fire and has reserve
+      if (local.alive && !chatOpen && !settingsOpen && WEAPONS_INFO && !mouseDown && performance.now() >= reloadingUntil){
+        const cur = local.ammo[local.weapon] || 0;
+        const res = local.reserve[local.weapon] || 0;
+        if (cur === 0 && res > 0){
+          socket.emit('reload'); SFX.reload();
+        }
       }
       netSend(now);
       interpRemotes(dt);

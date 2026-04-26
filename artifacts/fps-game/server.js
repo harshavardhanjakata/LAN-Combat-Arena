@@ -166,12 +166,10 @@ addCover('car', -90, -100, 4.2, 1.5, 1.8);
 
 // ---------- Weapons ----------
 const WEAPONS = {
-  ar:      { name:'AK-47',  dmg:28, fireMs:600/10*100/60, rpm:600, fireDelay:600, mag:30, reserve:90, spread:0.03, auto:true,  reloadMs:2200, type:'hitscan' },
-  sniper:  { name:'AWP',    dmg:95, fireDelay:1500, mag:5,  reserve:15, spread:0.0,  auto:false, reloadMs:3000, type:'hitscan', zoomFov:20 },
-  shotgun: { name:'M1014',  dmg:15, pellets:8, fireDelay:900, mag:6, reserve:24, spread:0.15, auto:false, reloadMs:2400, type:'hitscan' },
+  ar:      { name:'AK-47',  dmg:28, rpm:600, fireDelay:100, mag:30, reserve:270, spread:0.03, auto:true,  reloadMs:2200, type:'hitscan' },
+  sniper:  { name:'AWP',    dmg:95, fireDelay:1400, mag:10, reserve:50, spread:0.0,  auto:false, reloadMs:3000, type:'hitscan', zoomFov:20 },
+  shotgun: { name:'M1014',  dmg:15, pellets:8, fireDelay:850, mag:8, reserve:64, spread:0.15, auto:false, reloadMs:2400, type:'hitscan' },
 };
-// Cleanup AK fireDelay to 600ms
-WEAPONS.ar.fireDelay = 600;
 
 const TICK_HZ = 64;
 const ROUND_MS = 5 * 60 * 1000;
@@ -194,7 +192,7 @@ function newPlayer(id, name){
     hp: 100, armor: 50, alive: true,
     weapon: 'ar',
     ammo: { ar:30, sniper:5, shotgun:6 },
-    reserve: { ar:90, sniper:15, shotgun:24 },
+    reserve: { ar:270, sniper:50, shotgun:64 },
     reloadingUntil: 0,
     nextFireAt: 0,
     crouching: false, sprinting: false, zoom: false,
@@ -456,7 +454,7 @@ setInterval(() => {
       p.alive = true; p.hp = 100; p.armor = 50;
       p.pos = spawnPoint(p.team);
       p.ammo = { ar:30, sniper:5, shotgun:6 };
-      p.reserve = { ar:90, sniper:15, shotgun:24 };
+      p.reserve = { ar:270, sniper:50, shotgun:64 };
       p.killer = null; p.deathAt = 0; p.history = [];
       io.to(id).emit('respawn', { pos:p.pos, hp:p.hp, armor:p.armor, ammo:p.ammo, reserve:p.reserve });
       io.emit('playerVitals', { id:p.id, hp:p.hp, armor:p.armor, alive:true });
