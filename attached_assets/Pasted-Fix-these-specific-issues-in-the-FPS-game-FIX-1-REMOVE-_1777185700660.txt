@@ -1,0 +1,329 @@
+Fix these specific issues in the FPS game:
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+FIX 1 — REMOVE BLACK SQUARE BLOCKING RIGHT SIDE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+The weapon selector panel on the right side is a large black rectangle 
+blocking the game view. Fix it:
+- Make the weapon selector panel have NO background — transparent
+- Position it: fixed, right:16px, bottom:220px
+- Each weapon row: max-width 160px, padding 6px 12px
+- Background of each row: rgba(0,0,0,0.55) with border-radius 8px
+- ONLY the active weapon row gets a white border highlight
+- The inactive rows are smaller, less opaque: rgba(0,0,0,0.3)
+- Remove any parent div/container background that wraps all 3 weapon rows
+- Remove any black box, panel, or rectangle that is not a direct weapon row
+- Gap between rows: 6px
+- Font: 13px white, weapon number gray
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+FIX 2 — PLAYER SPEED TOO FAST
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Reduce all movement speeds:
+- Walk speed: 8 units/second (was too high)
+- Sprint speed (Shift): 13 units/second  
+- Crouch speed (Ctrl): 4 units/second
+- These must use delta time: position += direction * speed * delta
+- Keep jump velocity at 10 and gravity at 28 — do not change those
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+FIX 3 — M1014 MAGAZINE SIZE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Set M1014 magazine to exactly 8 bullets, reserve to 64.
+If it currently shows more, find the GUNS config object and set:
+m1014: { mag: 8, reserve: 64, fireRate: 850, damage: 20, auto: false }
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+FIX 4 — MODERN SOUND EFFECTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Replace ALL sounds with these modern implementations using Web Audio API.
+These sound much more realistic than simple oscillators:
+
+// === MASTER VOLUME ===
+const masterGain = audioCtx.createGain()
+masterGain.gain.value = 0.7
+masterGain.connect(audioCtx.destination)
+
+// === AK-47: Punchy automatic rifle ===
+function playAK47() {
+  const t = audioCtx.currentTime
+  // Noise layer (body of shot)
+  const bufLen = audioCtx.sampleRate * 0.25
+  const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate)
+  const data = buf.getChannelData(0)
+  for (let i = 0; i < bufLen; i++) {
+    const env = Math.pow(1 - i / bufLen, 3)
+    data[i] = (Math.random() * 2 - 1) * env
+  }
+  const noise = audioCtx.createBufferSource()
+  noise.buffer = buf
+  // Low rumble filter
+  const lowpass = audioCtx.createBiquadFilter()
+  lowpass.type = 'lowpass'
+  lowpass.frequency.setValueAtTime(2200, t)
+  lowpass.frequency.exponentialRampToValueAtTime(400, t + 0.15)
+  // High crack filter  
+  const highpass = audioCtx.createBiquadFilter()
+  highpass.type = 'highpass'
+  highpass.frequency.value = 800
+  // Gain envelope
+  const gain = audioCtx.createGain()
+  gain.gain.setValueAtTime(1.8, t)
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22)
+  noise.connect(lowpass)
+  lowpass.connect(highpass)
+  highpass.connect(gain)
+  gain.connect(masterGain)
+  noise.start(t)
+  // Add low boom oscillator
+  const osc = audioCtx.createOscillator()
+  const oscGain = audioCtx.createGain()
+  osc.frequency.setValueAtTime(120, t)
+  osc.frequency.exponentialRampToValueAtTime(60, t + 0.08)
+  oscGain.gain.setValueAtTime(0.6, t)
+  oscGain.gain.exponentialRampToValueAtTime(0.001, t + 0.1)
+  osc.connect(oscGain)
+  oscGain.connect(masterGain)
+  osc.start(t); osc.stop(t + 0.1)
+}
+
+// === AWP: Deep powerful sniper boom ===
+function playAWP() {
+  const t = audioCtx.currentTime
+  // Long rumble noise
+  const bufLen = audioCtx.sampleRate * 0.6
+  const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate)
+  const data = buf.getChannelData(0)
+  for (let i = 0; i < bufLen; i++) {
+    const env = Math.pow(1 - i / bufLen, 1.2)
+    data[i] = (Math.random() * 2 - 1) * env
+  }
+  const noise = audioCtx.createBufferSource()
+  noise.buffer = buf
+  const filter = audioCtx.createBiquadFilter()
+  filter.type = 'bandpass'
+  filter.frequency.setValueAtTime(600, t)
+  filter.frequency.exponentialRampToValueAtTime(120, t + 0.5)
+  filter.Q.value = 0.5
+  const gain = audioCtx.createGain()
+  gain.gain.setValueAtTime(2.5, t)
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.6)
+  noise.connect(filter); filter.connect(gain); gain.connect(masterGain)
+  noise.start(t)
+  // Sharp crack at start
+  const crackBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.05, audioCtx.sampleRate)
+  const cd = crackBuf.getChannelData(0)
+  for (let i = 0; i < cd.length; i++) cd[i] = (Math.random()*2-1) * (1 - i/cd.length)
+  const crack = audioCtx.createBufferSource()
+  crack.buffer = crackBuf
+  const crackGain = audioCtx.createGain()
+  crackGain.gain.setValueAtTime(3.0, t)
+  crackGain.gain.exponentialRampToValueAtTime(0.001, t + 0.05)
+  crack.connect(crackGain); crackGain.connect(masterGain)
+  crack.start(t)
+  // Deep subsonic boom
+  const osc = audioCtx.createOscillator()
+  const og = audioCtx.createGain()
+  osc.frequency.setValueAtTime(80, t)
+  osc.frequency.exponentialRampToValueAtTime(25, t + 0.4)
+  og.gain.setValueAtTime(1.0, t)
+  og.gain.exponentialRampToValueAtTime(0.001, t + 0.4)
+  osc.connect(og); og.connect(masterGain)
+  osc.start(t); osc.stop(t + 0.4)
+}
+
+// === M1014 Shotgun: Wide loud blast ===
+function playShotgun() {
+  const t = audioCtx.currentTime
+  // Wide noise burst
+  const bufLen = audioCtx.sampleRate * 0.3
+  const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate)
+  const data = buf.getChannelData(0)
+  for (let i = 0; i < bufLen; i++) {
+    const env = Math.pow(1 - i / bufLen, 0.7)
+    data[i] = (Math.random() * 2 - 1) * env
+  }
+  const noise = audioCtx.createBufferSource()
+  noise.buffer = buf
+  const filter = audioCtx.createBiquadFilter()
+  filter.type = 'lowpass'
+  filter.frequency.setValueAtTime(3000, t)
+  filter.frequency.exponentialRampToValueAtTime(300, t + 0.2)
+  const gain = audioCtx.createGain()
+  gain.gain.setValueAtTime(3.0, t)
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28)
+  noise.connect(filter); filter.connect(gain); gain.connect(masterGain)
+  noise.start(t)
+  // Thump
+  const osc = audioCtx.createOscillator()
+  const og = audioCtx.createGain()
+  osc.type = 'sine'
+  osc.frequency.setValueAtTime(150, t)
+  osc.frequency.exponentialRampToValueAtTime(40, t + 0.15)
+  og.gain.setValueAtTime(1.2, t)
+  og.gain.exponentialRampToValueAtTime(0.001, t + 0.15)
+  osc.connect(og); og.connect(masterGain)
+  osc.start(t); osc.stop(t + 0.15)
+}
+
+// === Hit sound: Satisfying high ding ===
+function playHit() {
+  const t = audioCtx.currentTime
+  const osc = audioCtx.createOscillator()
+  const gain = audioCtx.createGain()
+  osc.type = 'sine'
+  osc.frequency.setValueAtTime(1800, t)
+  osc.frequency.exponentialRampToValueAtTime(900, t + 0.07)
+  gain.gain.setValueAtTime(0.5, t)
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.07)
+  osc.connect(gain); gain.connect(masterGain)
+  osc.start(t); osc.stop(t + 0.07)
+}
+
+// === Headshot: Extra sharp crack ===
+function playHeadshotSound() {
+  const t = audioCtx.currentTime
+  const osc = audioCtx.createOscillator()
+  const gain = audioCtx.createGain()
+  osc.type = 'square'
+  osc.frequency.setValueAtTime(2400, t)
+  osc.frequency.exponentialRampToValueAtTime(600, t + 0.06)
+  gain.gain.setValueAtTime(0.4, t)
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.06)
+  osc.connect(gain); gain.connect(masterGain)
+  osc.start(t); osc.stop(t + 0.06)
+}
+
+// === Empty mag click ===
+function playEmptyClick() {
+  const t = audioCtx.currentTime
+  const osc = audioCtx.createOscillator()
+  const g = audioCtx.createGain()
+  osc.type = 'square'
+  osc.frequency.value = 280
+  g.gain.setValueAtTime(0.12, t)
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.04)
+  osc.connect(g); g.connect(masterGain)
+  osc.start(t); osc.stop(t + 0.04)
+}
+
+// === Reload: mechanical click-clack ===
+function playReload() {
+  function click(freq, time) {
+    const osc = audioCtx.createOscillator()
+    const g = audioCtx.createGain()
+    osc.type = 'square'
+    osc.frequency.value = freq
+    g.gain.setValueAtTime(0.25, audioCtx.currentTime + time)
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + time + 0.05)
+    osc.connect(g); g.connect(masterGain)
+    osc.start(audioCtx.currentTime + time)
+    osc.stop(audioCtx.currentTime + time + 0.05)
+  }
+  click(700, 0.0)
+  click(500, 0.25)
+  click(650, 0.45)
+}
+
+// === Footstep: ground thud ===
+function playFootstep() {
+  const t = audioCtx.currentTime
+  const bufLen = audioCtx.sampleRate * 0.06
+  const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate)
+  const d = buf.getChannelData(0)
+  for (let i = 0; i < bufLen; i++) d[i] = (Math.random()*2-1) * (1 - i/bufLen)
+  const src = audioCtx.createBufferSource()
+  src.buffer = buf
+  const filter = audioCtx.createBiquadFilter()
+  filter.type = 'lowpass'
+  filter.frequency.value = 200
+  const g = audioCtx.createGain()
+  g.gain.value = 0.3
+  src.connect(filter); filter.connect(g); g.connect(masterGain)
+  src.start(t)
+}
+
+// === Jump land thud ===
+function playLand() {
+  const t = audioCtx.currentTime
+  const osc = audioCtx.createOscillator()
+  const g = audioCtx.createGain()
+  osc.frequency.setValueAtTime(180, t)
+  osc.frequency.exponentialRampToValueAtTime(50, t + 0.1)
+  g.gain.setValueAtTime(0.5, t)
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.1)
+  osc.connect(g); g.connect(masterGain)
+  osc.start(t); osc.stop(t + 0.1)
+}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+FIX 5 — BETTER PHYSICS & GAME FEEL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Add these physics improvements for much better game feel:
+
+1. SMOOTH MOVEMENT with acceleration:
+   - Create velocity vector: let vel = new THREE.Vector3()
+   - Each frame: vel.lerp(targetVelocity, 0.18) for smooth start
+   - On no input: vel.lerp(ZERO, 0.22) for smooth stop (not instant)
+   - Apply: camera.position.addScaledVector(vel, delta)
+
+2. AIR CONTROL: While airborne, reduce movement control by 40%
+   - if (!isOnGround) inputStrength = 0.6
+
+3. LANDING IMPACT: On landing (isOnGround becomes true from false):
+   - Play land sound
+   - Camera dips down by 0.08 units then springs back over 0.15s
+   - If fell from high (velocityY < -15): screen flash white briefly
+
+4. HEAD BOB while walking:
+   const bobSpeed = 8, bobAmount = 0.032
+   if (isOnGround && moving) {
+     bobTime += delta * bobSpeed
+     camera.position.y += Math.sin(bobTime) * bobAmount
+     // Slight side sway:
+     camera.position.x += Math.sin(bobTime * 0.5) * bobAmount * 0.4
+   }
+
+5. RECOIL with smooth return:
+   let recoilY = 0, recoilReturn = 0
+   On shoot: recoilY += gun.recoil (AK=0.012, AWP=0.04, M1014=0.025)
+   Each frame: 
+     camera.rotation.x -= recoilY
+     recoilY = THREE.MathUtils.lerp(recoilY, 0, 0.15)
+
+6. WALL SLIDE: When player hits a wall while moving diagonally,
+   slide along the wall instead of stopping completely:
+   - Try X movement only, if blocked try Z only
+   - This makes navigation around obstacles feel smooth
+
+7. FOV EFFECTS:
+   - Normal: FOV 75
+   - Sprinting: FOV lerps to 82 over 0.2s
+   - AWP scoped: FOV lerps to 20 instantly on right click
+   - Unscope: FOV lerps back to 75
+   camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 0.15)
+   camera.updateProjectionMatrix() every frame
+
+8. BLOOD PARTICLES on enemy hit:
+   - Spawn 8 small red spheres (radius 0.06) at hit point
+   - Each gets random velocity: Math.random()*4-2 for x/z, Math.random()*3 for y
+   - Apply gravity: vy -= 15 * delta
+   - Remove after 0.8s
+   - Use object pool of 80 pre-created particle meshes, toggle visible
+
+9. FOOTSTEP timing:
+   let footstepTimer = 0
+   if (isOnGround && isMoving) {
+     footstepTimer += delta
+     const interval = isSprinting ? 0.32 : 0.48
+     if (footstepTimer >= interval) {
+       playFootstep()
+       footstepTimer = 0
+     }
+   }
+
+10. CAMERA TILT while strafing:
+    - When pressing A: camera.rotation.z lerps to 0.025
+    - When pressing D: camera.rotation.z lerps to -0.025
+    - When not strafing: camera.rotation.z lerps back to 0
+    camera.rotation.z = THREE.MathUtils.lerp(camera.rotation.z, targetTilt, 0.1)
